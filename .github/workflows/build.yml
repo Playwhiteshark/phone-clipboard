@@ -1,0 +1,28 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the compiler that ships with Windows
+        shell: powershell
+        run: .\build.ps1
+      - name: Check the scripts parse
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in 'build.ps1', 'setup.ps1', 'uninstall.ps1', 'tests\test.ps1') {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tokens, [ref]$errors)
+            if ($errors) { $bad++; $errors | ForEach-Object { "${f}: $_" } }
+          }
+          if ($bad) { exit 1 }
