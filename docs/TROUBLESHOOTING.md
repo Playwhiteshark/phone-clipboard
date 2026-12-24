@@ -30,6 +30,10 @@ You used the Tailscale IP address. Tailscale Serve only answers on the DNS name,
 
 Windows has no codec for that format. This is usual for HEIC photos, which need Microsoft's HEVC Video Extensions. Use the "Photo to laptop" shortcut in [SHORTCUTS.md](SHORTCUTS.md), which converts to JPEG first.
 
+## Only the last of several photos arrives
+
+The compiled program puts each photo on the clipboard as a picture, and the Windows clipboard holds one picture. The Python edition keeps them all: run `.\setup.ps1 -Python`.
+
 ## 400 nothing was sent
 
 The phone's clipboard was empty when the Shortcut ran.
@@ -62,6 +66,7 @@ What you can do:
 
 - Read the source (one file, `src\Program.cs`) and decide whether you trust it.
 - If you do, restore the file from quarantine and add an exclusion for it in your antivirus. That is a change to your own security settings, so it is yours to make.
+- Or run `.\setup.ps1 -Python` to use the Python edition, which is a script run by Python's own signed program and is not a new unknown executable.
 - Run `setup.ps1` again afterwards. It puts the sign-in task back, and it only recompiles when the source has changed, because every new build is a new unknown file to the antivirus.
 
 The same can happen to `tests\test.ps1`, a PowerShell script that reads and writes the clipboard and makes web requests.

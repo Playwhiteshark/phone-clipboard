@@ -4,6 +4,8 @@
 #   .\setup.ps1 -TaildropTo my-iphone            also send the address and token to the phone with Taildrop
 #   .\setup.ps1 -NoServe                         skip Tailscale Serve (local use and testing)
 #   .\setup.ps1 -Rebuild                         compile again even if the program is up to date
+#   .\setup.ps1 -Python                          run the Python edition instead of the compiled program
+#                                                (needs Python 3.9+ and Pillow; adds photo sets; see README)
 # Needs no administrator rights.
 #
 # Two ports are used on purpose. The phone calls -Port on the tailnet (Tailscale Serve), and the
@@ -12,6 +14,7 @@
 param(
     [int]$Port = 47800,
     [switch]$Rebuild,
+    [switch]$Python,
     [string[]]$Allow,
     [string]$TaildropTo,
     [switch]$NoServe
@@ -34,12 +37,25 @@ function Find-Tailscale {
 # 1. Stop the old copy, and build if the program is missing or older than its source.
 #    Not rebuilding every time matters: each build is a new, never-seen file to antivirus software.
 Get-Process PhoneClipboard -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*phone_clipboard.py*' -and $_.CommandLine -notlike '*--port*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 300
-$src = Join-Path $root 'src\Program.cs'
-if ($Rebuild -or -not (Test-Path $exe) -or (Get-Item $exe).LastWriteTimeUtc -lt (Get-Item $src).LastWriteTimeUtc) {
-    & (Join-Path $root 'build.ps1') | Out-Null
-    "Built $exe"
-} else { "Program is up to date: $exe" }
+$script = Join-Path $root 'python\phone_clipboard.py'
+if ($Python) {
+    $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+    if (-not $py) { throw 'Python is not installed (python not found). Install Python 3.9 or later, or run without -Python.' }
+    $pyw = Join-Path (Split-Path $py) 'pythonw.exe'
+    if (-not (Test-Path $pyw)) { throw "pythonw.exe was not found next to $py." }
+    & $py -c "import sys, PIL; sys.exit(0 if sys.version_info >= (3, 9) else 1)" 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'The Python edition needs Python 3.9 or later with Pillow. Run: python -m pip install pillow' }
+    "Using the Python edition: $script"
+} else {
+    $src = Join-Path $root 'src\Program.cs'
+    if ($Rebuild -or -not (Test-Path $exe) -or (Get-Item $exe).LastWriteTimeUtc -lt (Get-Item $src).LastWriteTimeUtc) {
+        & (Join-Path $root 'build.ps1') | Out-Null
+        "Built $exe"
+    } else { "Program is up to date: $exe" }
+}
 $localPort = $Port + 1
 
 # 2. Settings. An existing token is kept, so shortcuts already on the phone keep working.
@@ -79,7 +95,7 @@ if (-not (Test-Path $cfgPath)) {
 $token = ((([System.IO.File]::ReadAllLines($cfgPath)) | Where-Object { $_ -match '^\s*token\s*=' } | Select-Object -First 1) -split '=', 2)[1].Trim()
 
 # 3. Start at sign-in, for this user only, and start now.
-$action = New-ScheduledTaskAction -Execute $exe
+$action = if ($Python) { New-ScheduledTaskAction -Execute $pyw -Argument ('"' + $script + '"') } else { New-ScheduledTaskAction -Execute $exe }
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew

@@ -59,6 +59,30 @@ Details that matter in daily use:
 - **Photo rotation.** iPhone photos store their rotation in EXIF. The receiver applies it, so pictures paste upright.
 - **Files.** Files copied in Explorer are never sent to the phone, with one exception: a single image file.
 
+## Two editions
+
+| | Compiled program (default) | Python edition (`.\setup.ps1 -Python`) |
+| --- | --- | --- |
+| Needs | Nothing beyond Windows | Python 3.9 or later and Pillow (`python -m pip install pillow`) |
+| Memory | About 1 MB working memory idle | About 25 to 30 MB |
+| Several photos sent together | The last one replaces the others | All of them arrive, as a set of files |
+| Antivirus | Some products remove small unsigned programs they have never seen | Runs under Python's own `pythonw.exe` |
+
+Both read the same settings and answer the same requests, so you can switch with `setup.ps1` at any time and the Shortcuts stay as they are.
+
+### Several photos together (Python edition)
+
+Copy several photos on the iPhone and run Send to Laptop once. The first photo goes on the clipboard as a picture, as usual. When more follow straight after it, they are saved to `%USERPROFILE%\.phone-clipboard\photos` and the clipboard offers them as a set of files, with the latest photo also there as a picture. Pasting into Explorer or a chat app gives all of them. Pasting into Paint or Word gives the latest one.
+
+Saved photos do not pile up. They are deleted when any of these happens:
+
+- the next thing arrives from the phone
+- the PC clipboard has held something else for a minute (`photos_grace_seconds=60`)
+- 15 minutes pass (`photos_keep_minutes=15`); the clipboard is cleared too, so it does not point at missing files
+- the receiver starts
+
+A single photo is never written to disk. Windows clipboard history (Win+V) does not store copied files, so a set never appears there.
+
 ## Safety
 
 - It listens on loopback only. The only way in from another device is Tailscale Serve, which is WireGuard encrypted and limited to your tailnet.
@@ -67,7 +91,7 @@ Details that matter in daily use:
 - Requests are parsed by Windows' own HTTP stack (HTTP.sys), not by this program.
 - Limits: 40 MB per transfer and 120 megapixels per image.
 - The log holds times, sizes and kinds. It never holds clipboard contents.
-- It runs nothing and writes no files apart from its log.
+- It runs nothing. The compiled program writes no files apart from its log. The Python edition also saves photo sets for a short time, as described above.
 
 More in [docs/SECURITY.md](docs/SECURITY.md), including what this does not protect against.
 
@@ -100,6 +124,8 @@ Remove everything:
 ```powershell
 powershell -NoProfile -STA -File tests\test.ps1
 ```
+
+`tests\test-photo-sets.ps1` covers photo sets on the Python edition; its first lines say how to run it with short timers.
 
 The test needs the receiver running. It makes 23 checks against it: access control, text, rich text, PNG, JPEG rotation, a 12 megapixel photo, copied files, junk input and the size limit. It overwrites the clipboard while it runs and puts the previous text back afterwards.
 

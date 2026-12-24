@@ -16,11 +16,14 @@ jobs:
       - name: Build with the compiler that ships with Windows
         shell: powershell
         run: .\build.ps1
+      - name: Check the Python edition compiles
+        shell: powershell
+        run: python -m py_compile python\phone_clipboard.py
       - name: Check the scripts parse
         shell: powershell
         run: |
           $bad = 0
-          foreach ($f in 'build.ps1', 'setup.ps1', 'uninstall.ps1', 'tests\test.ps1') {
+          foreach ($f in 'build.ps1', 'setup.ps1', 'uninstall.ps1', 'tests\test.ps1', 'tests\test-photo-sets.ps1') {
             $tokens = $null; $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tokens, [ref]$errors)
             if ($errors) { $bad++; $errors | ForEach-Object { "${f}: $_" } }

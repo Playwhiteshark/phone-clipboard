@@ -22,6 +22,8 @@ if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
     "Scheduled task '$taskName' removed"
 }
 Get-Process PhoneClipboard -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*phone_clipboard.py*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 'Receiver stopped'
 
 if ($RemoveConfig -and (Test-Path $dir)) {
