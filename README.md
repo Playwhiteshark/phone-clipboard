@@ -24,7 +24,9 @@ On the PC, in PowerShell, from this folder:
 .\setup.ps1
 ```
 
-It builds the program, creates a random token, starts the program at sign-in through Task Scheduler, publishes it inside your tailnet, and prints the URL for the Shortcuts. Running it again is safe and keeps the token.
+It builds the program, creates a random token, starts the program at sign-in through Task Scheduler, publishes it inside your tailnet, and prints the URL for the Shortcuts. Running it again is safe and keeps the token. The phone calls port 47800 on the tailnet, and the program itself listens on 127.0.0.1:47801.
+
+Some antivirus products remove small unsigned programs like this one. If the program vanishes after setup, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 To let only your phone call it, pass the phone's Tailscale address:
 

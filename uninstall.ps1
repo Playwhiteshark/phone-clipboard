@@ -1,17 +1,14 @@
 # Removes Phone Clipboard from this PC: the tailnet route, the sign-in task and the running program.
 #   .\uninstall.ps1                 keeps the settings and token in %USERPROFILE%\.phone-clipboard
 #   .\uninstall.ps1 -RemoveConfig   deletes those too
-param([switch]$RemoveConfig)
+#   .\uninstall.ps1 -Port 47900     if setup was run with another tailnet port
+param([switch]$RemoveConfig, [int]$Port = 47800)
 $ErrorActionPreference = 'Stop'
 $taskName = 'Phone Clipboard receiver'
 $dir = Join-Path $env:USERPROFILE '.phone-clipboard'
 $cfgPath = Join-Path $dir 'config.txt'
 
-$port = 47800
-if (Test-Path $cfgPath) {
-    $portLine = Get-Content $cfgPath | Where-Object { $_ -match '^\s*port\s*=' } | Select-Object -First 1
-    if ($portLine) { $port = [int](($portLine -split '=', 2)[1].Trim()) }
-}
+$port = $Port
 
 $ts = (Get-Command tailscale -ErrorAction SilentlyContinue).Source
 if (-not $ts) { $std = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'; if (Test-Path $std) { $ts = $std } }

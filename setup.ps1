@@ -3,9 +3,15 @@
 #   .\setup.ps1 -Allow 100.64.0.2                only this Tailscale address may call (comma separated for more)
 #   .\setup.ps1 -TaildropTo my-iphone            also send the address and token to the phone with Taildrop
 #   .\setup.ps1 -NoServe                         skip Tailscale Serve (local use and testing)
+#   .\setup.ps1 -Rebuild                         compile again even if the program is up to date
 # Needs no administrator rights.
+#
+# Two ports are used on purpose. The phone calls -Port on the tailnet (Tailscale Serve), and the
+# program listens on the next port up, on 127.0.0.1. If both used one number, whichever of
+# Tailscale and the program started second after a reboot could fail to open it.
 param(
     [int]$Port = 47800,
+    [switch]$Rebuild,
     [string[]]$Allow,
     [string]$TaildropTo,
     [switch]$NoServe
@@ -25,11 +31,16 @@ function Find-Tailscale {
     return $null
 }
 
-# 1. Stop the old copy so the build can replace it, then build.
+# 1. Stop the old copy, and build if the program is missing or older than its source.
+#    Not rebuilding every time matters: each build is a new, never-seen file to antivirus software.
 Get-Process PhoneClipboard -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
-& (Join-Path $root 'build.ps1') | Out-Null
-"Built $exe"
+$src = Join-Path $root 'src\Program.cs'
+if ($Rebuild -or -not (Test-Path $exe) -or (Get-Item $exe).LastWriteTimeUtc -lt (Get-Item $src).LastWriteTimeUtc) {
+    & (Join-Path $root 'build.ps1') | Out-Null
+    "Built $exe"
+} else { "Program is up to date: $exe" }
+$localPort = $Port + 1
 
 # 2. Settings. An existing token is kept, so shortcuts already on the phone keep working.
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -40,7 +51,7 @@ if (-not (Test-Path $cfgPath)) {
     $token = [Convert]::ToBase64String($raw).Replace('+', '-').Replace('/', '_').TrimEnd('=')
     $lines = @(
         '# Phone Clipboard receiver settings. Restart the receiver after editing.',
-        "port=$Port",
+        "port=$localPort",
         '# The phone sends this as: Authorization: Bearer <token>',
         "token=$token",
         '# Tailscale addresses allowed to call, comma separated. Empty = any device on the tailnet with the token.',
@@ -55,8 +66,15 @@ if (-not (Test-Path $cfgPath)) {
         [System.IO.File]::WriteAllLines($cfgPath, [string[]]$lines, (New-Object System.Text.UTF8Encoding $false))
     }
     $portLine = $lines | Where-Object { $_ -match '^\s*port\s*=' } | Select-Object -First 1
-    if ($portLine) { $Port = [int](($portLine -split '=', 2)[1].Trim()) }
-    "Kept $cfgPath (port $Port)"
+    if ($portLine) { $localPort = [int](($portLine -split '=', 2)[1].Trim()) }
+    if ($localPort -eq $Port -and -not $NoServe) {
+        # Older setups used one number for both. Move the program up one; the phone's URL stays the same.
+        $localPort = $Port + 1
+        $lines = $lines | ForEach-Object { if ($_ -match '^\s*port\s*=') { "port=$localPort" } else { $_ } }
+        [System.IO.File]::WriteAllLines($cfgPath, [string[]]$lines, (New-Object System.Text.UTF8Encoding $false))
+        "Moved the program to local port $localPort (the tailnet port stays $Port)"
+    }
+    "Kept $cfgPath (local port $localPort)"
 }
 $token = ((([System.IO.File]::ReadAllLines($cfgPath)) | Where-Object { $_ -match '^\s*token\s*=' } | Select-Object -First 1) -split '=', 2)[1].Trim()
 
@@ -75,19 +93,19 @@ $ok = $false
 foreach ($i in 1..20) {
     Start-Sleep -Milliseconds 250
     try {
-        $r = Invoke-WebRequest "http://127.0.0.1:$Port/health" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing -TimeoutSec 3
+        $r = Invoke-WebRequest "http://127.0.0.1:$localPort/health" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing -TimeoutSec 3
         if ($r.StatusCode -eq 200) { $ok = $true; break }
     } catch { }
 }
-if (-not $ok) { throw "The receiver did not answer on 127.0.0.1:$Port. Read $dir\log.txt." }
-"Receiver answers on 127.0.0.1:$Port"
+if (-not $ok) { throw "The receiver did not answer on 127.0.0.1:$localPort. Read $dir\log.txt. If the program file is gone, your antivirus may have removed it: see docs\TROUBLESHOOTING.md." }
+"Receiver answers on 127.0.0.1:$localPort"
 
 # 5. Publish inside the tailnet.
 $url = $null
 if (-not $NoServe) {
     $ts = Find-Tailscale
     if (-not $ts) { throw 'Tailscale is not installed (tailscale.exe not found). Install it, or run again with -NoServe.' }
-    & $ts serve --bg --yes "--http=$Port" "http://127.0.0.1:$Port" | Out-Null
+    & $ts serve --bg --yes "--http=$Port" "http://127.0.0.1:$localPort" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'tailscale serve failed. Is Tailscale signed in, and are MagicDNS and Serve enabled for the tailnet?' }
     $name = ((& $ts status --json | ConvertFrom-Json).Self.DNSName).TrimEnd('.')
     $url = "http://${name}:$Port/clip"
@@ -95,7 +113,7 @@ if (-not $NoServe) {
 }
 
 ''
-if ($url) { "Shortcut URL:  $url" } else { "Local URL:     http://127.0.0.1:$Port/clip" }
+if ($url) { "Shortcut URL:  $url" } else { "Local URL:     http://127.0.0.1:$localPort/clip" }
 "Token:         in $cfgPath (the line starting token=)"
 'Next:          build the two Shortcuts, see docs\SHORTCUTS.md'
 

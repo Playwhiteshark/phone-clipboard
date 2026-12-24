@@ -52,13 +52,27 @@ Start-ScheduledTask -TaskName "Phone Clipboard receiver"
 
 If it stops straight away, the last lines of the log say why. Exit code 2 is a config problem (a token shorter than 24 characters, or a port outside 1024 to 65535). Exit code 3 means the port is in use by something else: change `port=` and run `setup.ps1` again.
 
+The program's port (`port=` in the config, 47801 by default) is deliberately one above the port the phone calls (47800). With one number for both, the program and Tailscale compete for it after a reboot and the log shows "cannot listen ... being used by another process". Setups made before this was fixed are moved automatically the next time `setup.ps1` runs. The phone's URL does not change.
+
+## The program file disappeared, or setup says the receiver did not answer
+
+Look in your antivirus quarantine. `bin\PhoneClipboard.exe` is a new, unsigned program that no reputation service has seen, it answers web requests and it touches the clipboard. Antivirus products that judge by reputation and behaviour can take that for a clipboard stealer and remove both the file and its sign-in task. McAfee Real Protect did this to a development build of this project.
+
+What you can do:
+
+- Read the source (one file, `src\Program.cs`) and decide whether you trust it.
+- If you do, restore the file from quarantine and add an exclusion for it in your antivirus. That is a change to your own security settings, so it is yours to make.
+- Run `setup.ps1` again afterwards. It puts the sign-in task back, and it only recompiles when the source has changed, because every new build is a new unknown file to the antivirus.
+
+The same can happen to `tests\test.ps1`, a PowerShell script that reads and writes the clipboard and makes web requests.
+
 ## Is the tailnet route there?
 
 ```powershell
 tailscale serve status
 ```
 
-You should see the port from `config.txt` pointing at `http://127.0.0.1:<port>`. Running `setup.ps1` again puts it back.
+You should see port 47800 pointing at `http://127.0.0.1:47801` (the `port=` value in `config.txt`). Running `setup.ps1` again puts it back.
 
 ## Back Tap fires by accident
 

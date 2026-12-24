@@ -1,12 +1,13 @@
 # End-to-end test of the running receiver. Run with Windows PowerShell 5.1:
-#   powershell -NoProfile -STA -File tests\test.ps1 [-Base http://127.0.0.1:47800]
+#   powershell -NoProfile -STA -File tests\test.ps1 [-Base http://127.0.0.1:47801]
 # It overwrites the clipboard while it runs and puts the previous text back at the end.
-param([string]$Base = 'http://127.0.0.1:47800')
+param([string]$Base)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
 $cfg = Get-Content "$env:USERPROFILE\.phone-clipboard\config.txt"
 $token = (($cfg | Where-Object { $_ -match '^token=' }) -replace '^token=', '').Trim()
+if (-not $Base) { $Base = 'http://127.0.0.1:' + (($cfg | Where-Object { $_ -match '^port=' }) -replace '^port=', '').Trim() }
 $script:fail = 0
 
 function Call([string]$Method, [string]$Path, [byte[]]$Body, [string]$Type, [string]$Auth = "Bearer $token") {
